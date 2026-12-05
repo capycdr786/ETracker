@@ -1,0 +1,62 @@
+name: Build and Release APK
+
+on:
+  push:
+    branches:
+      - 'release/**'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Extract Version Tag
+        id: get_version
+        run: |
+          BRANCH_NAME="${GITHUB_REF#refs/heads/}"
+          VERSION="${BRANCH_NAME#release/}"
+          echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building release for version: $VERSION"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant Execute Permission for Gradlew
+        run: chmod +x gradlew
+
+      - name: Run Unit Tests & Build Release APK
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon
+
+      - name: Rename Release APK
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "ETracker-${{ steps.get_version.outputs.tag }}.apk"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.get_version.outputs.tag }}
+          name: ETracker ${{ steps.get_version.outputs.tag }}
+          draft: false
+          prerelease: false
+          files: ETracker-${{ steps.get_version.outputs.tag }}.apk
+          body: |
+            ### Notes:
+            - Initial release of ETracker (${{ steps.get_version.outputs.tag }})
+            - Offline-first expense & budget tracker built with Jetpack Compose & Material 3
+            - Daily & monthly spend tracking, categories/subcategories, tags, and analytics
+            - Local JSON backup, auto-backup folder sync, & restore functionality
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
